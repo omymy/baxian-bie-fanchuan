@@ -1,0 +1,19 @@
+{
+  "name": "baxian-bie-fanchuan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《八仙别翻船》水墨汉字合成策略塔防微信小游戏（纯IAA + 畅玩卡 + 社交裂变）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "sim": "npx tsx tools/balance_sim.ts",
+    "build:wx": "tsc --noEmit && vite build --config vite.wx.config.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

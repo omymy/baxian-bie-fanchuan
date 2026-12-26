@@ -1,0 +1,8 @@
+node_modules/
+*.mp4
+*.mov
+*.log
+.DS_Store
+Thumbs.db
+preview/
+wx-minigame/project.private.config.json
