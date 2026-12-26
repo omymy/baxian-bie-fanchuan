@@ -215,27 +215,27 @@ export class HomeRenderer {
       ? `再赢 ${starsNeeded} 星升【${nextRank.name}】：${nextRank.unlockNote}`
       : '已登顶【大罗金仙】· 冲击东海好友榜最高波次！';
     const goalW = Math.min(520, Math.max(320, goalText.length * 16 + 40));
-    const goalY = 450 + titleShift * 0.72;
-    const goalRect: Rect = { x: (LOGICAL_W - goalW) / 2, y: goalY, w: goalW, h: 34 };
+    const goalY = 442 + titleShift * 0.80;
+    const goalRect: Rect = { x: (LOGICAL_W - goalW) / 2, y: goalY, w: goalW, h: 30 };
     hits.push({ id: 'open_codex', rect: goalRect });
     drawInkPanel(ctx, goalRect.x, goalRect.y, goalRect.w, goalRect.h, {
-      fill: 'rgba(248, 238, 214, 0.88)',
+      fill: 'rgba(248, 238, 214, 0.90)',
       stroke: '#8E6B3E',
       lineWidth: 2,
-      r: 17,
+      r: 15,
       shadow: false,
       seed: 39,
       jitter: 0.25
     });
     ctx.fillStyle = '#6B3410';
-    ctx.font = `bold 15px ${FONT_UI}`;
+    ctx.font = `bold 14.5px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(goalText, LOGICAL_W / 2, goalY + 17, goalW - 24);
+    ctx.fillText(goalText, LOGICAL_W / 2, goalY + 15.5, goalW - 24);
 
     // Centerpiece: Perspective Floating Sea Grid + Swaying Boat + Flying Sword + Gourd
     ctx.save();
-    ctx.translate(LOGICAL_W / 2, 606 + islandShift);
+    ctx.translate(LOGICAL_W / 2, 622 + islandShift);
     const wavePulse = 1 + Math.sin(time * 2.2) * 0.025;
     ctx.fillStyle = 'rgba(104, 158, 148, 0.48)';
     ctx.beginPath(); ctx.ellipse(0, 38, 272 * wavePulse, 108 * wavePulse, 0, 0, Math.PI * 2); ctx.fill();
@@ -259,7 +259,7 @@ export class HomeRenderer {
     ctx.moveTo(-54, -46); ctx.lineTo(54, -46); ctx.lineTo(64, 10); ctx.lineTo(-64, 10);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    drawBoat(ctx, 2, -56, 3, 3, time, { scale: 1.7 });
+    drawBoat(ctx, 2, -52, 3, 3, time, { scale: 1.54 });
 
     // Sword left
     ctx.save(); ctx.translate(-92, 34); ctx.rotate(-0.22 + Math.sin(time * 2) * 0.03);
@@ -506,6 +506,62 @@ export class HomeRenderer {
     return hits;
   }
 
+  /** Seamless 0.52s curtain-open transition from Matching VS banners directly into live Battle! */
+  renderMatchingCurtainOpen(
+    ctx: CanvasRenderingContext2D,
+    save: SaveManager,
+    opponentName: string,
+    opponentWinRate: string,
+    t: number,
+    bleed: ScreenBleed = ZERO_BLEED
+  ): void {
+    const ease = t * t * (3 - 2 * t);
+    const x0 = -bleed.left;
+    const fullW = LOGICAL_W + bleed.left + bleed.right;
+    const upperShift = -Math.min(bleed.top * 0.18, 28);
+    const lowerShift = Math.min(bleed.bottom * 0.22, 36);
+
+    ctx.save();
+    // Fading split backdrop revealing the live battlefield underneath
+    ctx.globalAlpha = Math.max(0, (1 - ease) * 0.88);
+    ctx.fillStyle = '#B7C7DF';
+    ctx.fillRect(x0, -bleed.top, fullW, LOGICAL_H / 2 + bleed.top);
+    ctx.fillStyle = '#D8B0B5';
+    ctx.fillRect(x0, LOGICAL_H / 2, fullW, LOGICAL_H / 2 + bleed.bottom);
+    ctx.restore();
+
+    const slideDist = ease * (LOGICAL_W + 140);
+
+    // Top Blue AI Banner slides LEFT off-screen
+    ctx.save();
+    ctx.translate(-slideDist, 0);
+    drawInkPanel(ctx, 74, 294 + upperShift, LOGICAL_W - 148, 150, { fill: '#4E7AA8', stroke: '#1E1A16', lineWidth: 5, r: 16, seed: 201 });
+    drawInkText(ctx, opponentName, LOGICAL_W / 2, 350 + upperShift, 32, '#FFF8E8', { strokeColor: '#1E2C3A', strokeWidth: 5 });
+    ctx.fillStyle = '#FFE48A';
+    ctx.font = `bold 22px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`AI 演练难度：${save.getRankDef().name}   ·   参考胜率 ${opponentWinRate}`, LOGICAL_W / 2, 404 + upperShift);
+    ctx.restore();
+
+    // Bottom Red Player Banner slides RIGHT off-screen
+    ctx.save();
+    ctx.translate(slideDist, 0);
+    drawInkPanel(ctx, 74, 760 + lowerShift, LOGICAL_W - 148, 136, { fill: '#B84A44', stroke: '#1E1A16', lineWidth: 5, r: 16, seed: 202 });
+    drawInkText(ctx, save.data.nickname, LOGICAL_W / 2, 804 + lowerShift, 34, '#FFF8E8', { strokeColor: '#3A1512', strokeWidth: 5 });
+    ctx.fillStyle = '#FFE48A';
+    ctx.font = `bold 22px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`历史胜率：${save.getWinRateText()}   ·   ${save.getRankDef().name}`, LOGICAL_W / 2, 856 + lowerShift);
+    ctx.restore();
+
+    // Center swords split apart & fade
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - ease * 1.35);
+    ctx.translate(0, 0);
+    drawCrossedSwordsVS(ctx, LOGICAL_W / 2, LOGICAL_H / 2);
+    ctx.restore();
+  }
+
   renderResult(
     ctx: CanvasRenderingContext2D,
     save: SaveManager,
@@ -525,16 +581,35 @@ export class HomeRenderer {
     ctx.fillStyle = result.won ? 'rgba(255, 240, 195, 0.45)' : 'rgba(130, 155, 168, 0.35)';
     ctx.fillRect(-bleed.left, -bleed.top, LOGICAL_W + bleed.left + bleed.right, LOGICAL_H + bleed.top + bleed.bottom);
 
-    // Top Cloud / Title
-    drawInkPanel(ctx, 160, 114 + topShift, LOGICAL_W - 320, 112, {
-      fill: result.won ? '#D94334' : '#586975',
-      stroke: '#221B15',
-      lineWidth: 5,
-      r: 56,
-      seed: 901
-    });
-    drawInkText(ctx, result.won ? '渡海大胜！' : (result.surrendered ? '耻辱翻船' : '仙舟翻覆'), LOGICAL_W / 2, 172 + topShift, 54, '#FFF7E0', {
-      strokeColor: '#2B1610',
+    // Top Storm Cloud (Defeat) or Auspicious Golden Crest (Victory)
+    const crestY = 114 + topShift;
+    if (!result.won) {
+      // Hand-drawn dark ink storm cloud header (like 0:39 in reference!)
+      ctx.save();
+      ctx.translate(LOGICAL_W / 2, crestY + 56);
+      ctx.fillStyle = '#4B5A66';
+      ctx.strokeStyle = '#1E2429';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(-115, 10, 42, Math.PI * 0.5, Math.PI * 1.65);
+      ctx.arc(-48, -16, 52, Math.PI * 0.95, Math.PI * 1.95);
+      ctx.arc(46, -18, 54, Math.PI * 1.05, Math.PI * 2.05);
+      ctx.arc(118, 10, 42, Math.PI * 1.4, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      drawInkPanel(ctx, 160, crestY, LOGICAL_W - 320, 112, {
+        fill: '#D94334',
+        stroke: '#221B15',
+        lineWidth: 5,
+        r: 56,
+        seed: 901
+      });
+    }
+    drawInkText(ctx, result.won ? '渡海大胜！' : (result.surrendered ? '耻辱翻船' : '仙舟翻覆'), LOGICAL_W / 2, crestY + 58, 54, '#FFF7E0', {
+      strokeColor: result.won ? '#2B1610' : '#1A2228',
       strokeWidth: 7
     });
 
@@ -547,7 +622,68 @@ export class HomeRenderer {
       drawStar(ctx, sx0 + i * 66, 336 + topShift * 0.75, 26, i < save.data.stars);
     }
 
-    drawBoat(ctx, LOGICAL_W / 2, 462 + midShift, result.won ? 3 : 0, 3, time, { scale: 1.45 });
+    // Center Stage Mini-Diorama (Victory Golden Sea vs Defeat Wrecked Puddle + Smug Crab!)
+    const stageY = 462 + midShift;
+    if (!result.won) {
+      ctx.save();
+      ctx.translate(LOGICAL_W / 2, stageY);
+      // Reef puddle & scattered dark pebbles
+      ctx.fillStyle = 'rgba(125, 162, 175, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(-10, 22, 176, 54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#687680';
+      [[-135, 28, 12], [-90, 52, 9], [28, 58, 11], [126, 42, 10], [-115, -6, 8]].forEach(([px, py, pr]) => {
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Fallen broken red boat pennant on the ground
+      ctx.fillStyle = '#C93528';
+      ctx.strokeStyle = '#231C16';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-98, 24);
+      ctx.lineTo(-62, 16);
+      ctx.lineTo(-70, 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Capsized Immortal Boat
+      drawBoat(ctx, LOGICAL_W / 2 - 18, stageY, 0, 3, time, { scale: 1.38 });
+
+      // Smug bouncing Sea-Crab gloating beside the wrecked boat!
+      const hop = Math.abs(Math.sin(time * 6.5)) * 10;
+      ctx.save();
+      ctx.translate(LOGICAL_W / 2 + 114, stageY + 18 - hop);
+      ctx.fillStyle = 'rgba(30, 40, 46, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 22 + hop, 24, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawInkText(ctx, '蟹', 0, 0, 54, '#1D1815', { strokeColor: '#FAF3E0', strokeWidth: 5 });
+      drawInkPanel(ctx, -48, -60, 96, 32, { fill: '#FFFDF7', stroke: '#231C16', lineWidth: 2.2, r: 11, shadow: false, jitter: 0.3 });
+      ctx.fillStyle = '#8E251B';
+      ctx.font = `bold 16px ${FONT_UI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('翻船咯~', 0, -44);
+      ctx.restore();
+    } else {
+      // Radiant auspicious golden aura behind victorious Immortal Boat
+      ctx.save();
+      ctx.translate(LOGICAL_W / 2, stageY);
+      const g = ctx.createRadialGradient(0, 0, 12, 0, 0, 130);
+      g.addColorStop(0, 'rgba(255, 225, 105, 0.65)');
+      g.addColorStop(1, 'rgba(255, 225, 105, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 130, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawBoat(ctx, LOGICAL_W / 2, stageY, 3, 3, time, { scale: 1.48 });
+    }
 
     // Summary Card
     const cardY = 566 + midShift * 0.4;
@@ -571,21 +707,27 @@ export class HomeRenderer {
       drawInkText(ctx, '【斩杀东海龙王 · 隐藏成就已达成】', LOGICAL_W / 2, cardY + 208, 23, '#C92A2A');
     }
 
-    // Rewarded Video Action inside result
-    if (result.won && result.meritEarned > 0 && !lootDoubled) {
+    // Rewarded Video Action inside result (or tactical tip when no ad button is needed)
+    const showDoubleAd = result.won && result.meritEarned > 0 && !lootDoubled;
+    const showShieldAd = !result.won && starDelta < 0 && !starShielded;
+    if (showDoubleAd) {
       const adBtn: Rect = { x: 148, y: cardY + 228, w: LOGICAL_W - 296, h: 58 };
       hits.push({ id: 'result_double_loot_ad', rect: adBtn });
       drawInkPanel(ctx, adBtn.x, adBtn.y, adBtn.w, adBtn.h, { fill: '#FFE26A', stroke: '#C96D0E', lineWidth: 3.5, r: 29, seed: 920 });
       drawPlayTriangle(ctx, adBtn.x + 34, adBtn.y + 29, 8, '#7A2D0B');
       ctx.fillStyle = '#7A2D0B'; ctx.font = `bold 20px ${FONT_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(`看激励视频：功德币双倍 (+${result.meritEarned})`, LOGICAL_W / 2 + 10, adBtn.y + 29);
-    } else if (!result.won && starDelta < 0 && !starShielded) {
+    } else if (showShieldAd) {
       const adBtn: Rect = { x: 148, y: cardY + 228, w: LOGICAL_W - 296, h: 58 };
       hits.push({ id: 'result_star_shield_ad', rect: adBtn });
       drawInkPanel(ctx, adBtn.x, adBtn.y, adBtn.w, adBtn.h, { fill: '#FFE26A', stroke: '#C96D0E', lineWidth: 3.5, r: 29, seed: 921 });
       drawPlayTriangle(ctx, adBtn.x + 34, adBtn.y + 29, 8, '#7A2D0B');
       ctx.fillStyle = '#7A2D0B'; ctx.font = `bold 20px ${FONT_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('看激励视频：使用保星符返还段位星', LOGICAL_W / 2 + 10, adBtn.y + 29);
+    } else {
+      drawInkPanel(ctx, 114, cardY + 228, LOGICAL_W - 228, 48, { fill: '#EAE0C6', stroke: '#B09D78', lineWidth: 2, r: 12, shadow: false });
+      ctx.fillStyle = '#6B4E2E'; ctx.font = `bold 16px ${FONT_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('渡海锦囊：拖拽相邻八仙触发【神通共鸣】，战力倍增！', LOGICAL_W / 2, cardY + 252);
     }
 
     // Bottom buttons: 返回大厅 | 再来一局

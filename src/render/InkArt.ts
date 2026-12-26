@@ -107,11 +107,12 @@ export function updateBattleLayout(bleed: ScreenBleed, safeTopLogical = 0): void
   CELL_W = (LOGICAL_W - BOARD_LEFT * 2) / 7;
 
   const boardAreaTop = BATTLE_HUD_BOTTOM + 4;
-  const boardAreaBottom = BENCH_Y - 18;
-  const availH = Math.max(760, boardAreaBottom - boardAreaTop);
+  // Reserve 34px above Bench (x=114..706) for the dedicated horizontal Active Synergy Strip (zero board overlap!)
+  const boardAreaBottom = BENCH_Y - 34;
+  const availH = Math.max(740, boardAreaBottom - boardAreaTop);
   const dividerH = bleed.top + bleed.bottom > 80 ? 40 : 36;
   const rawCellH = (availH - dividerH) / 10;
-  CELL_H = Math.min(106, Math.max(74, rawCellH));
+  CELL_H = Math.min(104, Math.max(72, rawCellH));
 
   const usedH = CELL_H * 10 + dividerH;
   const extraY = Math.max(0, availH - usedH);
@@ -625,10 +626,20 @@ export function drawBoat(
   hp: number,
   maxHp: number,
   time: number,
-  opts: { scale?: number; shield?: number; hitTimer?: number; showBubble?: boolean } = {}
+  opts: {
+    scale?: number;
+    shield?: number;
+    hitTimer?: number;
+    showBubble?: boolean;
+    customBubble?: string | null;
+    dangerAlert?: boolean;
+    stumble?: number;
+    isTopBoard?: boolean;
+  } = {}
 ): void {
   const scale = opts.scale ?? 1;
   const hitTimer = opts.hitTimer ?? 0;
+  const stumble = opts.stumble ?? 0;
   const panic = hp === 1;
   const capsized = hp <= 0;
 
@@ -637,7 +648,7 @@ export function drawBoat(
   ctx.scale(scale, scale);
 
   // Water ripples & auspicious foam clouds
-  const rip = 1 + Math.sin(time * 3.5) * 0.08;
+  const rip = 1 + Math.sin(time * 3.5) * 0.08 + stumble * 0.25;
   ctx.fillStyle = 'rgba(225, 248, 244, 0.55)';
   ctx.beginPath();
   ctx.ellipse(0, 26, 36 * rip, 11 * rip, 0, 0, Math.PI * 2);
@@ -645,6 +656,20 @@ export function drawBoat(
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = 2.2;
   ctx.stroke();
+
+  // Reef-stumble comedy water splash droplets!
+  if (stumble > 0.05) {
+    ctx.fillStyle = '#E6FBFF';
+    ctx.strokeStyle = '#2B6E78';
+    ctx.lineWidth = 1.6;
+    const sp = Math.sin(stumble * Math.PI);
+    [[-34, -8], [35, -10], [-24, -24], [26, -22]].forEach(([dx, dy], idx) => {
+      ctx.beginPath();
+      ctx.arc(dx * (0.6 + sp * 0.65), dy * sp - idx * 2, 4.2 * sp + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
 
   if ((opts.shield ?? 0) > 0) {
     ctx.fillStyle = 'rgba(110, 245, 205, 0.16)';
@@ -657,10 +682,13 @@ export function drawBoat(
   }
 
   ctx.save();
-  const bobY = Math.sin(time * (panic ? 9 : 3)) * (panic ? 3.5 : 2);
+  const stumbleHop = stumble > 0 ? -Math.sin(stumble * Math.PI) * 13 : 0;
+  const bobY = Math.sin(time * (panic ? 9 : 3)) * (panic ? 3.5 : 2) + stumbleHop;
   ctx.translate(0, bobY);
   if (capsized) {
     ctx.rotate(Math.PI * 0.94);
+  } else if (stumble > 0) {
+    ctx.rotate(Math.sin(stumble * Math.PI * 3) * 0.48);
   } else if (hitTimer > 0) {
     ctx.rotate(Math.sin(time * 48) * 0.35);
   } else if (panic) {
@@ -750,16 +778,71 @@ export function drawBoat(
     drawHeart(ctx, startX + i * spacing, -44, maxHp > 3 ? 8 : 9.5, i < hp);
   }
 
-  if (panic && !capsized && opts.showBubble) {
+  // Pulsing crimson "危" (Danger!) warning character when enemies near the boat!
+  if (opts.dangerAlert && !capsized) {
+    const pulse = 1 + Math.sin(time * 12) * 0.15;
+    const wx = opts.isTopBoard ? 44 : 0;
+    const wy = opts.isTopBoard ? -14 : -78;
+    drawInkText(ctx, '危', wx, wy, 40, '#D91E18', {
+      strokeColor: '#FFF7E0',
+      strokeWidth: 6,
+      scaleX: pulse,
+      scaleY: pulse
+    });
+  }
+
+  // Expressive Comic Speech Bubble (opening reef stumble + low-HP desperate pleas!)
+  let bubbleText: string | null = opts.customBubble ?? null;
+  if (!bubbleText && opts.showBubble && !capsized) {
+    if (panic) {
+      bubbleText = Math.floor(time / 2.2) % 2 === 0 ? '我快撑不住啦' : '快去请仙护航';
+    } else if (hp === 2 && hitTimer > 0) {
+      bubbleText = '船板漏水啦！';
+    } else if (opts.dangerAlert) {
+      bubbleText = '海妖杀过来啦';
+    }
+  }
+
+  if (bubbleText && !capsized) {
     ctx.save();
-    const bx = cx < LOGICAL_W / 2 ? 68 : -64;
-    ctx.translate(bx, -48);
-    drawInkPanel(ctx, -44, -16, 88, 32, { fill: '#FFFDF7', stroke: '#C9302C', lineWidth: 2.4, r: 10, shadow: false, seed: 99, jitter: 0.4 });
-    ctx.fillStyle = '#C9302C';
-    ctx.font = `bold 17px ${FONT_UI}`;
+    const bw = Math.max(108, bubbleText.length * 16 + 24);
+    const bh = 34;
+    // Keep bubble cleanly inside screen AND away from the center [AI] reef divider!
+    const dir = cx > LOGICAL_W * 0.62 ? -1 : cx < LOGICAL_W * 0.38 ? 1 : 0;
+    const bx = dir === -1 ? -(bw / 2 + 22) : dir === 1 ? (bw / 2 + 22) : 0;
+    const by = dir === 0 ? (opts.isTopBoard ? -52 : 52) : -38;
+
+    ctx.translate(bx, by);
+    drawInkPanel(ctx, -bw / 2, -bh / 2, bw, bh, {
+      fill: '#FFFDF7',
+      stroke: panic || opts.dangerAlert ? '#C9302C' : '#2B2218',
+      lineWidth: 2.4,
+      r: 12,
+      shadow: true,
+      seed: 99,
+      jitter: 0.3
+    });
+
+    // Speech pointer triangle toward boat
+    ctx.fillStyle = '#FFFDF7';
+    ctx.strokeStyle = panic || opts.dangerAlert ? '#C9302C' : '#2B2218';
+    ctx.lineWidth = 2.2;
+    if (dir !== 0) {
+      const tx = dir === -1 ? bw / 2 - 1 : -bw / 2 + 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, -5);
+      ctx.lineTo(tx - dir * 11, 5);
+      ctx.lineTo(tx, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = panic || opts.dangerAlert ? '#C92A22' : '#2B2118';
+    ctx.font = `bold 15px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('要翻啦!', 0, 1);
+    ctx.fillText(bubbleText, 0, 1);
     ctx.restore();
   }
   ctx.restore();

@@ -56,6 +56,10 @@ export class GameEngine {
 
   wave = 1;
   waveConfig: WaveConfig;
+  static readonly INTRO_SAIL_DURATION = 5.8;
+  static readonly TOTAL_PREP_DURATION = 11.2;
+  introSailTimer = GameEngine.INTRO_SAIL_DURATION;
+  prepTimer = GameEngine.TOTAL_PREP_DURATION; // 5.8s boat voyage + 5.4s deployment buffer (like 《赵云与阿斗》 0:02->0:14!)
   waveElapsed = 0;
   totalElapsed = 0;
   spawnedInWave = 0;
@@ -151,9 +155,70 @@ export class GameEngine {
     this.vfxQueue.push(ev);
   }
 
+  isBoardInDanger(board: BoardState): boolean {
+    if (board.boatHp <= 0) return false;
+    const dangerThreshold = board.path.length - 4.2;
+    return board.enemies.some(e => e.hp > 0 && e.pathPos >= dangerThreshold);
+  }
+
+  /** Compute live boat position & reef-stumble state during the opening 5.8s voyage */
+  getBoatIntroVisual(board: BoardState): {
+    col: number;
+    row: number;
+    stumble: number;
+    bubble: string | null;
+  } {
+    const endCoord = board.path[board.path.length - 1];
+    if (this.introSailTimer <= 0) {
+      return { col: endCoord.col, row: endCoord.row, stumble: 0, bubble: null };
+    }
+    const elapsed = GameEngine.INTRO_SAIL_DURATION - this.introSailTimer; // 0 .. 5.8
+    const maxIdx = board.path.length - 1; // 14
+    let pathPos = maxIdx;
+    let stumble = 0;
+    let bubble: string | null = null;
+
+    if (elapsed < 2.2) {
+      // Phase 1: Sail smoothly from Spawn Vortex (0) toward midpoint reef (7.0)
+      pathPos = (elapsed / 2.2) * 7.0;
+    } else if (elapsed < 3.3) {
+      // Phase 2: Hit mid-route hidden reef wave! Boat wobbles & splashes + shouts plea!
+      const t = (elapsed - 2.2) / 1.1;
+      pathPos = 7.0 + t * 0.45;
+      stumble = Math.sin(t * Math.PI);
+      bubble = board.isTop ? '暗礁浪急！布阵！' : '护航！速请八仙！';
+    } else {
+      // Phase 3: Recover & sail briskly to final harbor (7.45 -> 14.0)
+      const t = Math.min(1, (elapsed - 3.3) / (GameEngine.INTRO_SAIL_DURATION - 3.3));
+      pathPos = 7.45 + t * (maxIdx - 7.45);
+      if (elapsed < 4.5) {
+        bubble = board.isTop ? '暗礁浪急！布阵！' : '护航！速请八仙！';
+      }
+    }
+
+    const clamped = Math.max(0, Math.min(maxIdx, pathPos));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(maxIdx, i0 + 1);
+    const frac = clamped - i0;
+    return {
+      col: board.path[i0].col + (board.path[i1].col - board.path[i0].col) * frac,
+      row: board.path[i0].row + (board.path[i1].row - board.path[i0].row) * frac,
+      stumble,
+      bubble
+    };
+  }
+
   /** Should bench slot #6 show the dynamic golden rewarded video ad? */
   getBenchAdOffer(): 'bench_lotus_x2' | 'bench_free_recruit' | null {
     if (this.playerBoard.bench[5] !== null) return null;
+    // Emergency Danger Rescue (just like 0:30 in 《赵云与阿斗》 when "危" lights up!):
+    if (
+      !this.freeRecruitAdUsedThisMatch &&
+      (this.isBoardInDanger(this.playerBoard) || this.playerBoard.boatHp <= 1) &&
+      this.playerBoard.enemies.length > 0
+    ) {
+      return 'bench_free_recruit';
+    }
     if (
       !this.lotusAdUsedThisMatch &&
       this.wave >= 4 &&
@@ -345,12 +410,50 @@ export class GameEngine {
   }
 
   private stepSingle(clampedDt: number): void {
+    // Let the opening 5.8s boat voyage play smoothly even while Tutorial Step 1 awaits player's first Recruit click!
+    if (this.introSailTimer > 0) {
+      const prevSail = this.introSailTimer;
+      this.introSailTimer = Math.max(0, this.introSailTimer - clampedDt);
+      // Play a funny splash thud right when the boat hits the mid-way reef at elapsed = 2.2s!
+      const prevElapsed = GameEngine.INTRO_SAIL_DURATION - prevSail;
+      const curElapsed = GameEngine.INTRO_SAIL_DURATION - this.introSailTimer;
+      if (prevElapsed < 2.22 && curElapsed >= 2.22) {
+        this.onSound?.('expand');
+      }
+    }
+
     // Hold wave clock, spawning & opponent AI during step 1 of tutorial until player clicks "请仙"
     if (this.tutorialStep === 'click_recruit') {
       return;
     }
 
     this.totalElapsed += clampedDt;
+
+    // Opening Deployment Phase (11.2s before Wave 1 spawns): both Player & AI deploy/merge freely!
+    if (this.prepTimer > 0) {
+      this.prepTimer = Math.max(0, this.prepTimer - clampedDt);
+      for (const u of this.playerBoard.units) {
+        if (u.spawnPop > 0) u.spawnPop = Math.max(0, u.spawnPop - clampedDt * 3.8);
+      }
+      for (const u of this.opponentBoard.units) {
+        if (u.spawnPop > 0) u.spawnPop = Math.max(0, u.spawnPop - clampedDt * 3.8);
+      }
+      if (this.config.mode !== 'challenge') {
+        this.opponentAI.update(this.opponentBoard, this.wave, clampedDt, {
+          onMerge: (col, row, lv) => {
+            this.emitVfx({ type: 'merge_burst', isTop: true, x: col, y: row, level: lv });
+          },
+          onExpand: (col, row) => {
+            this.emitVfx({ type: 'lotus_expand', isTop: true, x: col, y: row });
+          }
+        });
+      }
+      if (this.prepTimer <= 0) {
+        this.onSound?.('wave_start');
+      }
+      return;
+    }
+
     this.waveElapsed += clampedDt;
 
     // 1. Spawn enemies synchronously on active boards

@@ -80,14 +80,14 @@ export class BattleRenderer {
     if (engine.config.mode === 'challenge') {
       this.drawChallengeTopBanner(ctx, engine, time);
     } else {
-      this.drawHalfBoard(ctx, engine.opponentBoard, null, time);
+      this.drawHalfBoard(ctx, engine, engine.opponentBoard, null, time);
     }
 
     // 2. Center Reef Divider
     this.drawCenterReefDivider(ctx, engine);
 
     // 3. Bottom Half (Player)
-    this.drawHalfBoard(ctx, engine.playerBoard, drag, time);
+    this.drawHalfBoard(ctx, engine, engine.playerBoard, drag, time);
 
     // 4. Floating Active Synergy Strip on player open sea (right side)
     this.drawActiveSynergyBadges(ctx, engine.playerBoard);
@@ -170,25 +170,38 @@ export class BattleRenderer {
     ctx.fillText(String(Math.floor(engine.playerBoard.dan)), 96, danY + 19);
 
     // Map & Wave title (centered safely beside WeChat capsule)
-    const waveLabel = engine.targetWaves > 0
-      ? `第 ${engine.wave}/${engine.targetWaves} 波`
-      : engine.waveConfig.boss
-        ? `第 ${engine.wave} 波 · BOSS`
-        : `第 ${engine.wave} 波`;
+    const isPrep = engine.prepTimer > 0 && engine.tutorialStep !== 'click_recruit';
+    const waveLabel = isPrep
+      ? `备战布阵 · ${Math.ceil(engine.prepTimer)}秒`
+      : engine.targetWaves > 0
+        ? `第 ${engine.wave}/${engine.targetWaves} 波`
+        : engine.waveConfig.boss
+          ? `第 ${engine.wave} 波 · BOSS`
+          : `第 ${engine.wave} 波`;
     drawInkText(ctx, engine.getMapName(), LOGICAL_W / 2, hudTop + 32, 32, '#362D24', { strokeColor: '#FAF4E4', strokeWidth: 5 });
-    drawInkText(ctx, waveLabel, LOGICAL_W / 2, hudTop + 76, 34, engine.waveConfig.boss ? '#B0281A' : '#1E1A16', {
-      strokeColor: '#FAF4E4',
-      strokeWidth: 5
-    });
+    drawInkText(
+      ctx,
+      waveLabel,
+      LOGICAL_W / 2,
+      hudTop + 76,
+      isPrep ? 30 : 34,
+      isPrep ? '#9E3B12' : engine.waveConfig.boss ? '#B0281A' : '#1E1A16',
+      {
+        strokeColor: '#FAF4E4',
+        strokeWidth: 5
+      }
+    );
 
-    // Wave progress thin bar under wave title
-    const prog = Math.min(1, engine.waveElapsed / engine.waveConfig.duration);
+    // Wave / Prep progress thin bar under wave title
+    const prog = isPrep
+      ? Math.max(0, Math.min(1, engine.prepTimer / GameEngine.TOTAL_PREP_DURATION))
+      : Math.min(1, engine.waveElapsed / engine.waveConfig.duration);
     const barY = hudTop + 102;
     ctx.fillStyle = 'rgba(35, 28, 22, 0.22)';
     ctx.beginPath();
     ctx.roundRect(LOGICAL_W / 2 - 80, barY, 160, 8, 4);
     ctx.fill();
-    ctx.fillStyle = engine.waveConfig.boss ? '#D93B2B' : '#3C8C7E';
+    ctx.fillStyle = isPrep ? '#E08A1E' : engine.waveConfig.boss ? '#D93B2B' : '#3C8C7E';
     ctx.beginPath();
     ctx.roundRect(LOGICAL_W / 2 - 80, barY, 160 * prog, 8, 4);
     ctx.fill();
@@ -335,6 +348,7 @@ export class BattleRenderer {
 
   private drawHalfBoard(
     ctx: CanvasRenderingContext2D,
+    engine: GameEngine,
     board: BoardState,
     drag: DragState | null,
     time: number
@@ -408,12 +422,12 @@ export class BattleRenderer {
             ctx.lineWidth = 3.5;
             ctx.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
             ctx.fillStyle = '#0D5E54';
-            ctx.font = `bold 15px ${FONT_UI}`;
+            ctx.font = `bold 13.5px ${FONT_UI}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('可共鸣!', r.x + r.w / 2, r.y + r.h / 2 - 10);
-            ctx.font = `bold 12px ${FONT_UI}`;
-            ctx.fillText(synName, r.x + r.w / 2, r.y + r.h / 2 + 12);
+            ctx.fillText('可共鸣!', r.x + r.w / 2, r.y + r.h / 2 - 10, r.w - 10);
+            ctx.font = `bold 11.5px ${FONT_UI}`;
+            ctx.fillText(synName, r.x + r.w / 2, r.y + r.h / 2 + 11, r.w - 10);
           } else if (draggingUnit && !board.getUnitAt(col, row)) {
             ctx.fillStyle = 'rgba(255, 240, 155, 0.32)';
             ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
@@ -496,18 +510,23 @@ export class BattleRenderer {
       CELL_H * 4
     );
 
-    // 2. Spawn Vortex & Immortal Boat
+    // 2. Spawn Vortex & Immortal Boat (with opening voyage + reef stumble + "危" danger alert!)
     const spawnPos = cellCenter(board.isTop, board.path[0].col, board.path[0].row);
     drawSpawnVortex(ctx, spawnPos.x, spawnPos.y, time);
 
-    const boatCoord = board.path[board.path.length - 1];
-    const boatPos = cellCenter(board.isTop, boatCoord.col, boatCoord.row);
+    const boatIntro = engine.getBoatIntroVisual(board);
+    const boatPos = cellCenter(board.isTop, boatIntro.col, boatIntro.row);
     const cellScale = Math.min(1.16, Math.max(0.92, Math.min(CELL_W, CELL_H) / 80));
+    const inDanger = engine.isBoardInDanger(board);
     drawBoat(ctx, boatPos.x, boatPos.y - 4, board.boatHp, board.maxBoatHp, time, {
       scale: cellScale,
       shield: board.boatShield,
       hitTimer: board.boatHitTimer,
-      showBubble: true
+      showBubble: !board.isTop || boatIntro.bubble !== null,
+      customBubble: boatIntro.bubble,
+      dangerAlert: inDanger,
+      stumble: boatIntro.stumble,
+      isTopBoard: board.isTop
     });
 
     // 3. Units on Board
@@ -821,28 +840,42 @@ export class BattleRenderer {
   }
 
   private drawActiveSynergyBadges(ctx: CanvasRenderingContext2D, board: BoardState): void {
-    const names = board.activeSynergyNames.slice(0, 4);
+    const names = board.activeSynergyNames.slice(0, 5);
     if (names.length === 0) return;
+
+    // Dedicated horizontal strip between Player Board bottom and Bench slots (x = 114..708) — NEVER covers board tiles!
+    const stripLeft = 114;
+    const stripRight = LOGICAL_W - 12;
+    const stripW = stripRight - stripLeft;
+    const boardBottom = BOT_BOARD_Y + CELL_H * 5;
+    const pillH = 23;
+    const by = Math.round(boardBottom + (BENCH_Y - boardBottom - pillH) / 2);
+
+    const gap = 6;
+    const pillW = Math.min(126, Math.floor((stripW - gap * (names.length - 1)) / names.length));
+    const totalW = names.length * pillW + (names.length - 1) * gap;
+    const startX = Math.round(stripLeft + (stripW - totalW) / 2);
+
     names.forEach((name, i) => {
       const rule = SYNERGY_RULES.find(r => r.name === name);
       const fill = rule ? rule.badgeBg : '#8E251B';
       const border = rule ? rule.badgeBorder : '#FFE066';
-      const bx = BOARD_LEFT + 4.22 * CELL_W;
-      const by = BOT_BOARD_Y + 1.12 * CELL_H + i * 35;
-      drawInkPanel(ctx, bx, by, 152, 28, {
+      const bx = startX + i * (pillW + gap);
+      drawInkPanel(ctx, bx, by, pillW, pillH, {
         fill,
         stroke: border,
         lineWidth: 2,
-        r: 14,
+        r: 11,
         shadow: false,
         seed: 420 + i,
-        jitter: 0.3
+        jitter: 0.25
       });
       ctx.fillStyle = '#FFFDF5';
-      ctx.font = `bold 13px ${FONT_UI}`;
+      ctx.font = `bold ${names.length >= 5 ? 11.5 : 12.5}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`共鸣 · ${name}`, bx + 76, by + 14);
+      const text = names.length >= 4 ? name : `共鸣·${name}`;
+      ctx.fillText(text, bx + pillW / 2, by + pillH / 2 + 0.5, pillW - 10);
     });
   }
 

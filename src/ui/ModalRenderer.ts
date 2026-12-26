@@ -923,8 +923,17 @@ export class ModalRenderer {
     ctx.fillStyle = '#F5EFE2';
     ctx.font = `17px ${FONT_UI}`;
     const desc = def.skillDesc;
-    ctx.fillText(desc.slice(0, 26), 110, panelY + 266, LOGICAL_W - 220);
-    if (desc.length > 26) ctx.fillText(desc.slice(26), 110, panelY + 294, LOGICAL_W - 220);
+    let splitIdx = 26;
+    if (desc.length > splitIdx) {
+      // Never break in the middle of numbers or percentages like "185%"
+      while (splitIdx > 16 && /[0-9A-Za-z%.+-]/.test(desc[splitIdx]) && /[0-9A-Za-z%.+-]/.test(desc[splitIdx - 1])) {
+        splitIdx -= 1;
+      }
+      ctx.fillText(desc.slice(0, splitIdx), 110, panelY + 266, LOGICAL_W - 220);
+      ctx.fillText(desc.slice(splitIdx), 110, panelY + 294, LOGICAL_W - 220);
+    } else {
+      ctx.fillText(desc, 110, panelY + 266, LOGICAL_W - 220);
+    }
 
     // Synergy Partner Box
     drawInkPanel(ctx, 92, panelY + 332, LOGICAL_W - 184, 120, { fill: '#352C25', stroke: '#9E7B46', lineWidth: 2, r: 10, shadow: false });

@@ -483,13 +483,29 @@ export function stepBoardCombat(
         });
       } else {
         board.boatHp = Math.max(0, board.boatHp - e.damageToBoat);
-        board.boatHitTimer = 0.55;
+        board.boatHitTimer = 0.75;
         cb.emitVfx({
           type: 'boat_hit',
           isTop: board.isTop,
           x: board.path[pathEnd].col,
           y: board.path[pathEnd].row
         });
+        // Anti-snowball Comeback Dan Cushion (inspired by 《赵云与阿斗》's 20->25->30->40 hit subsidy!):
+        // losing HP grants emergency Dan so the player can immediately Recruit & fight back!
+        if (board.boatHp > 0) {
+          const bonusDan = board.boatHp === 1 ? 10 : 6;
+          board.dan += bonusDan;
+          if (!board.isTop) {
+            cb.emitVfx({
+              type: 'float_text',
+              isTop: false,
+              x: board.path[pathEnd].col - 0.55,
+              y: board.path[pathEnd].row - 0.55,
+              text: `护舟急援 +${bonusDan}丹!`,
+              color: '#FFE055'
+            });
+          }
+        }
         if (!board.isTop) cb.onSound?.('boat_hit');
       }
     }

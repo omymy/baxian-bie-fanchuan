@@ -49,24 +49,24 @@ export const WEATHER_LABELS: Record<WeatherId, string> = {
 };
 
 export function getWaveConfig(wave: number): WaveConfig {
-  // Smooth calibrated HP curve tested for exciting 3-4 min matches
+  // Smooth calibrated HP curve (gentle W1-W3 build-up like 《赵云与阿斗》, ramping hard from W5 Boss onward)
   const baseHpTable = [
     0,
-    24,   // W1
-    38,   // W2
-    60,   // W3
-    94,   // W4 (Space tension -> Rewarded Ad Lotus x2 peak!)
+    16,   // W1 (crisp 11-enemy marching stream after 11.2s opening voyage & prep)
+    27,   // W2
+    46,   // W3
+    86,   // W4 (Space tension -> Rewarded Ad Lotus x2 peak!)
     128,  // W5 Boss Crab
     185,  // W6
-    255,  // W7
-    355,  // W8
-    485,  // W9
-    645,  // W10 Boss Ao Bing
-    860,  // W11
-    1140, // W12
-    1500, // W13
-    1960, // W14
-    2550  // W15 Boss Dragon King
+    260,  // W7
+    365,  // W8
+    495,  // W9
+    655,  // W10 Boss Ao Bing
+    875,  // W11
+    1160, // W12
+    1520, // W13
+    1980, // W14
+    2580  // W15 Boss Dragon King
   ];
 
   const baseHp = wave <= 15
@@ -98,10 +98,14 @@ export function getWaveConfig(wave: number): WaveConfig {
 
   const count = boss
     ? Math.min(20, 8 + Math.floor(wave * 0.7))
-    : Math.min(34, 7 + Math.floor(wave * 1.65));
+    : wave <= 3
+      ? 9 + wave * 2 // W1: 11, W2: 13, W3: 15 (tight, satisfying marching column like 《赵云与阿斗》!)
+      : Math.min(34, 8 + Math.floor(wave * 1.65));
 
-  const duration = boss ? 28 : (wave <= 2 ? 17 : 21);
-  const spawnInterval = Math.max(0.45, (duration - 4.5) / count);
+  const duration = boss ? 28 : (wave <= 2 ? 19 : 21);
+  const spawnInterval = wave <= 3
+    ? 0.92
+    : Math.max(0.45, (duration - 4.5) / count);
 
   return {
     wave,

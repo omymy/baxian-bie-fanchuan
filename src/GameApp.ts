@@ -58,8 +58,9 @@ export class GameApp {
   private resultLootDoubled = false;
   private resultStarShielded = false;
 
-  // Matching transition state (explicit AI opponents)
+  // Matching transition state (explicit AI opponents + seamless dual-banner curtain reveal)
   private matchTimer = 0;
+  private battleCurtainTimer = 0;
   private matchOpponentName = '';
   private matchOpponentWinRate = '';
   private pendingTrialAllHeroes = false;
@@ -766,7 +767,9 @@ export class GameApp {
       this.engine.trialAllHeroesActive = true;
     }
 
+    const fromMatching = this.screen === 'matching';
     this.screen = 'battle';
+    this.battleCurtainTimer = fromMatching ? 0.52 : 0;
     this.sound.setBgm('battle');
   }
 
@@ -803,6 +806,10 @@ export class GameApp {
   private update(dt: number): void {
     this.time += dt;
     this.save.refreshStamina();
+
+    if (this.battleCurtainTimer > 0) {
+      this.battleCurtainTimer = Math.max(0, this.battleCurtainTimer - dt);
+    }
 
     if (this.toast) {
       this.toast.timer -= dt;
@@ -875,6 +882,16 @@ export class GameApp {
       );
     } else if (this.screen === 'battle' && this.engine) {
       this.battleRenderer.render(ctx, this.engine, this.vfx, this.drag, this.time, isWebPreview, this.bleed);
+      if (this.battleCurtainTimer > 0) {
+        this.homeRenderer.renderMatchingCurtainOpen(
+          ctx,
+          this.save,
+          this.matchOpponentName,
+          this.matchOpponentWinRate,
+          1 - this.battleCurtainTimer / 0.52,
+          this.bleed
+        );
+      }
     } else if (this.screen === 'result' && this.lastResult) {
       screenHits = this.homeRenderer.renderResult(
         ctx,
